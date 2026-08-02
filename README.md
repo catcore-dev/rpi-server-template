@@ -1,69 +1,64 @@
 # rpi-server-template
 
-**Шаблон продакшн-сервера на Raspberry Pi. FastAPI + systemd + Nginx + SSL. То, на чём у меня крутится локальный чат-сервер.**
+**Production server template for Raspberry Pi. FastAPI + systemd + Nginx + SSL. What my local chat server runs on.**
 
----
+I built a distributed chat server for M5Stack devices on a Raspberry Pi 5. The project works, consumes ~100 MB RAM at idle. I realized most of the code isn't the chat itself — it's the infrastructure around it. Extracted the reusable parts into this template.
 
-Я собирал распределённый чат-сервер для M5Stack-устройств на Raspberry Pi 5. Проект живой, работает, кушает ~100 МБ RAM в покое. Понял, что бóльшая часть кода — не сам чат, а инфраструктура вокруг него. Выделил самое переиспользуемое в шаблон. Берите, пользуйтесь.
+## What's included
 
-## Что в коробке
+- **FastAPI app** with examples: healthcheck, CORS, rate limiting
+- **systemd service** (production-grade):
+  - auto-restart on failure (`Restart=always`)
+  - graceful shutdown (`KillSignal=SIGINT`)
+  - file descriptor limits
+  - environment via `EnvironmentFile`
+- **Nginx reverse proxy** with WebSocket support and security headers
+- **SSL** via certbot with auto-renewal (systemd timer)
+- **Deploy scripts**: bash for RPi, PowerShell for M5Stack device flashing
+- **Access point setup script**: hostapd + dnsmasq + captive portal
 
-- **FastAPI-приложение** с примерами: healthcheck, CORS, rate limiting
-- **systemd-сервис** (настоящий, production-grade):
-  - авто-перезапуск при падении (`Restart=always`)
-  - корректное завершение (`KillSignal=SIGINT`)
-  - лимиты на файловые дескрипторы
-  - переменные окружения через `EnvironmentFile`
-- **Nginx reverse proxy** c поддержкой WebSocket и готовыми безопасными заголовками
-- **SSL** через certbot с авто-обновлением (systemd timer)
-- **Скрипты деплоя**: bash для RPi, PowerShell для прошивки M5Stack-устройств
-- **Скрипт настройки точки доступа**: hostapd + dnsmasq + captive portal (RPi раздаёт Wi-Fi)
-
-## Структура
+## Structure
 
 ```
 ├── server/
-│   ├── app/main.py              # точка входа FastAPI
-│   └── config/app.env.example   # переменные для продакшена
+│   ├── app/main.py              # FastAPI entry point
+│   └── config/app.env.example   # production env vars
 ├── systemd/
-│   ├── local-chat-server.service    # готовый unit-файл
+│   ├── local-chat-server.service
 │   └── local-chat-proxy.service
 ├── nginx/
 │   └── server.conf              # reverse proxy + WebSocket
 ├── scripts/
-│   ├── deploy-rpi.sh            # деплой на RPi
-│   ├── setup-rpi.sh             # настройка точки доступа
-│   ├── flash-cardputer.ps1      # прошивка M5Cardputer
-│   ├── flash-stickc.ps1         # прошивка M5StickC
-│   └── flash-all.ps1            # прошивка всего сразу
+│   ├── deploy-rpi.sh            # deploy to Raspberry Pi
+│   ├── setup-rpi.sh             # Wi-Fi access point setup
+│   ├── flash-cardputer.ps1      # flash M5Cardputer
+│   ├── flash-stickc.ps1         # flash M5StickC
+│   └── flash-all.ps1            # flash all devices
 └── docs/
     ├── DEPLOY.md
     ├── SECURITY.md
     └── ARCHITECTURE.md
 ```
 
-## Быстрый старт на RPi
+## Quick start on RPi
 
 ```bash
 git clone https://github.com/catcore-dev/rpi-server-template.git
 cd rpi-server-template/server
 
-# настраиваем
 cp config/app.env.example config/app.env
 nano config/app.env
 
-# ставим зависимости
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# systemd-сервис
 sudo cp ../systemd/local-chat-server.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now local-chat-server
 ```
 
-## systemd unit (как должно быть в продакшене)
+## systemd unit (production ready)
 
 ```ini
 [Unit]
@@ -87,23 +82,9 @@ LimitNOFILE=65535
 WantedBy=multi-user.target
 ```
 
-Обрати внимание: `Restart=always` + `RestartSec=5` означает, что если приложение упадёт — оно поднимется через 5 секунд. Без этого — постучался по API в 3 часа ночи, получил 502, и всё лежит до утра.
+`Restart=always` + `RestartSec=5` means if the app crashes, it comes back in 5 seconds. Without this — you hit the API at 3 AM, get a 502, and everything stays down until morning.
 
-## Настройка Wi-Fi точки доступа
-
-Raspberry Pi может раздавать Wi-Fi. Полезно для IoT-устройств, которые общаются по локальной сети без интернета.
-
-```bash
-chmod +x scripts/setup-rpi.sh
-sudo ./scripts/setup-rpi.sh
-```
-
-Скрипт настроит:
-- Wi-Fi сеть `LC-Hub` (открытая)
-- DHCP на 192.168.4.0/24
-- Captive portal (весь трафик → на локальный сервер)
-
-## Nginx с WebSocket
+## Nginx with WebSocket
 
 ```nginx
 server {
@@ -121,28 +102,14 @@ server {
 }
 ```
 
-SSL потом накрутится certbot'ом автоматически.
+SSL gets added by certbot automatically.
 
-## Прошивка M5Stack (Windows)
+## Tested on
 
-Нужен PlatformIO (`pip install platformio`). Потом:
-
-```powershell
-.\scripts\flash-cardputer.ps1   # M5Cardputer
-.\scripts\flash-stickc.ps1      # M5StickC
-.\scripts\flash-all.ps1         # всё разом
-```
-
-## На чём проверял
-
-- Raspberry Pi 5 (8 ГБ) — Debian 12
+- Raspberry Pi 5 (8 GB) — Debian 12
 - Raspberry Pi Zero 2W — Raspberry Pi OS Lite
 - M5Stack Cardputer + M5StickC Plus 2 — PlatformIO
 
 ---
 
-## English
-
-Production server template for Raspberry Pi. FastAPI + systemd units with auto-restart + Nginx reverse proxy with WebSocket support + SSL auto-renewal. Includes deployment scripts for RPi and firmware flashing scripts for M5Stack devices (PlatformIO).
-
----
+MIT license. Use as a base for your own RPi projects.
