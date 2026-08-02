@@ -146,5 +146,3 @@ SSL потом накрутится certbot'ом автоматически.
 Production server template for Raspberry Pi. FastAPI + systemd units with auto-restart + Nginx reverse proxy with WebSocket support + SSL auto-renewal. Includes deployment scripts for RPi and firmware flashing scripts for M5Stack devices (PlatformIO).
 
 ---
-
-**Нужен сервер на Raspberry Pi, но нет времени копаться в systemd и nginx'е? Напиши — настрою.**
